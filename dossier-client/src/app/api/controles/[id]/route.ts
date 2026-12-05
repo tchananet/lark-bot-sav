@@ -3,6 +3,15 @@ import { controlerDossier, resumer } from "@/lib/controles";
 import { OdooIndisponible, OdooErreur } from "@/lib/odoo";
 
 /**
+ * Jamais de cache ni de prerendu : cette route lit Odoo en direct.
+ *
+ * Sans cette ligne, Next considere qu'une route `GET()` sans parametre est
+ * statique et l'EXECUTE pendant le build — ou Odoo est injoignable. C'est ce
+ * qui a fait echouer le build du 05/12/2026 sur « Collecting page data ».
+ */
+export const dynamic = "force-dynamic";
+
+/**
  * L'API que le bot Lark appellera.
  *
  *   GET /api/controles/151

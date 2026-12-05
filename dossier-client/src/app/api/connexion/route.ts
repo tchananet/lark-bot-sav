@@ -1,6 +1,15 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { NOM_COOKIE, jetonAttendu, motDePasseValide } from "@/lib/session";
 
+/**
+ * Jamais de cache ni de prerendu : cette route lit Odoo en direct.
+ *
+ * Sans cette ligne, Next considere qu'une route `GET()` sans parametre est
+ * statique et l'EXECUTE pendant le build — ou Odoo est injoignable. C'est ce
+ * qui a fait echouer le build du 05/12/2026 sur « Collecting page data ».
+ */
+export const dynamic = "force-dynamic";
+
 export async function POST(requete: NextRequest) {
   const formulaire = await requete.formData();
   const saisie = String(formulaire.get("motdepasse") ?? "");

@@ -4,6 +4,15 @@ import { lancerAction, posterMessage, OdooIndisponible, OdooErreur } from "@/lib
 import { lienPdf } from "@/lib/rapport";
 
 /**
+ * Jamais de cache ni de prerendu : cette route lit Odoo en direct.
+ *
+ * Sans cette ligne, Next considere qu'une route `GET()` sans parametre est
+ * statique et l'EXECUTE pendant le build — ou Odoo est injoignable. C'est ce
+ * qui a fait echouer le build du 05/12/2026 sur « Collecting page data ».
+ */
+export const dynamic = "force-dynamic";
+
+/**
  * Attribue le numero de facture materielle s'il manque, puis rend le lien du PDF.
  *
  *   POST /api/facture/151

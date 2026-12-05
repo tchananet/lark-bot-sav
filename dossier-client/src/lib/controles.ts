@@ -329,13 +329,9 @@ export async function controlerDossier(pickingId: number): Promise<Dossier | nul
     detail: porteUnVehicule
       ? chassis || "Absent — le document sortirait avec « N.Ch : » vide"
       : "Sans objet — ce bon ne contient aucun produit a numero de serie",
-    quoiFaire: porteUnVehicule && !chassis
-      ? "Affecter le numero de serie du vehicule sur la ligne du bon de livraison " +
-        "(le LOT Odoo, pas le champ texte). Le vehicule doit etre entre en stock."
-      : undefined,
     quoiFaire:
-      "Affecter le numero de serie du vehicule sur la ligne du bon de livraison. " +
-      "Le vehicule doit etre entre en stock (reception validee).",
+      "Affecter le numero de serie du vehicule sur la ligne du bon de livraison — " +
+      "le LOT Odoo, pas le champ texte. Le vehicule doit etre entre en stock.",
   });
 
   // --- 4 bis. Le chassis est-il un VIN credible ? ------------------------
