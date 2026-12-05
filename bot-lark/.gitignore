@@ -1,0 +1,5 @@
+# Secrets : cle OpenRouter, secret Lark, cle API Odoo. Ne doit JAMAIS partir en git.
+.env
+
+__pycache__/
+*.pyc

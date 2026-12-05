@@ -1,0 +1,53 @@
+# Pile deployable depuis Git par Portainer.
+#
+# Les valeurs sensibles ne sont PAS dans ce fichier : elles sont declarees
+# comme variables d'environnement de la pile, cote Portainer. Voir README.md
+# pour la liste exacte.
+
+services:
+  dossier-client:
+    build: ./dossier-client
+    image: alpha-dossier-client:latest
+    container_name: dossier-client
+    restart: unless-stopped
+    # Le sous-domaine se branche ici depuis Nginx Proxy Manager.
+    ports:
+      - "${PORT_CONSOLE:-3200}:3000"
+    environment:
+      ODOO_URL: ${ODOO_URL}
+      ODOO_DB: ${ODOO_DB}
+      ODOO_USER: ${ODOO_USER}
+      ODOO_PASSWORD: ${ODOO_PASSWORD}
+      APP_PASSWORD: ${APP_PASSWORD}
+      SESSION_SECRET: ${SESSION_SECRET}
+      BOT_TOKEN: ${BOT_TOKEN}
+      DEMO: ${DEMO:-0}
+      NODE_ENV: production
+    healthcheck:
+      # 127.0.0.1 et non localhost : dans l'image Alpine, localhost resout en
+      # IPv6 ::1 alors que le serveur Next n'ecoute qu'en IPv4 sur 0.0.0.0.
+      test: ["CMD", "wget", "--spider", "-q", "http://127.0.0.1:3000/connexion"]
+      interval: 60s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+
+  bot-lark:
+    build: ./bot-lark
+    image: alpha-bot-lark:latest
+    container_name: bot-lark
+    restart: unless-stopped
+    # Aucun port : le bot ouvre une connexion SORTANTE vers Lark (WebSocket
+    # long). Rien a exposer, rien a proxifier, pas de secret de webhook.
+    depends_on:
+      dossier-client:
+        condition: service_healthy
+    environment:
+      LARK_APP_ID: ${LARK_APP_ID}
+      LARK_APP_SECRET: ${LARK_APP_SECRET}
+      OPENROUTER_API_KEY: ${OPENROUTER_API_KEY}
+      OPENROUTER_MODEL: ${OPENROUTER_MODEL:-xiaomi/mimo-v2.6-flash}
+      # Appel interne au reseau de la pile, pas de passage par Internet.
+      CONSOLE_URL: http://dossier-client:3000
+      BOT_TOKEN: ${BOT_TOKEN}
+      ODOO_URL: ${ODOO_URL}

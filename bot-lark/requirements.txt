@@ -1,0 +1,5 @@
+# WebSocket en connexion longue vers Lark. Le SDK ne sert QUE au transport ;
+# les envois passent par l'API HTTP directement (moins de surface SDK a subir
+# lors d'une montee de version).
+lark-oapi==1.4.15
+requests==2.32.3

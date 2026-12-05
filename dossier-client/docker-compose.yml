@@ -1,0 +1,43 @@
+services:
+  dossier-client:
+    build: .
+    image: alpha-dossier-client:latest
+    container_name: dossier-client
+    restart: unless-stopped
+    # Le sous-domaine est a brancher dans Nginx Proxy Manager vers ce port.
+    ports:
+      - "3200:3000"
+    environment:
+      ODOO_URL: ${ODOO_URL}
+      ODOO_DB: ${ODOO_DB}
+      ODOO_USER: ${ODOO_USER}
+      ODOO_PASSWORD: ${ODOO_PASSWORD}
+      APP_PASSWORD: ${APP_PASSWORD}
+      SESSION_SECRET: ${SESSION_SECRET}
+      BOT_TOKEN: ${BOT_TOKEN}
+      DEMO: ${DEMO}
+      NODE_ENV: production
+    healthcheck:
+      # 127.0.0.1 et non localhost : dans l'image Alpine, localhost resout en
+      # IPv6 ::1 alors que le serveur Next n'ecoute qu'en IPv4 sur 0.0.0.0 —
+      # le healthcheck echouait donc alors que l'app repondait parfaitement.
+      test: ["CMD", "wget", "--spider", "-q", "http://127.0.0.1:3000/connexion"]
+      interval: 60s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+
+  # Bot Lark « Documents clients & SAV ». Pas de ports: il ouvre une connexion
+  # SORTANTE vers Lark (WebSocket long), donc rien a exposer ni a proxifier.
+  bot-lark:
+    build: ../bot-lark
+    image: alpha-bot-lark:latest
+    container_name: bot-lark
+    restart: unless-stopped
+    depends_on:
+      dossier-client:
+        condition: service_healthy
+    # Le bot a son propre .env : ses secrets (Lark, OpenRouter) n'ont rien a
+    # faire dans celui de la console.
+    env_file:
+      - ../bot-lark/.env

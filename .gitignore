@@ -1,0 +1,28 @@
+# ---------------------------------------------------------------------------
+# LISTE BLANCHE — tout est exclu par defaut.
+#
+# Ce dossier contient des contrats clients, des cartes nationales d'identite,
+# des numeros de telephone et 1,2 Go d'archives. Une exclusion par liste noire
+# laisserait passer le premier fichier qu'on oublie d'y ajouter. On inverse
+# donc la logique : rien ne part, sauf ce qui est explicitement autorise.
+# ---------------------------------------------------------------------------
+/*
+
+!/.gitignore
+!/README.md
+!/docker-compose.yml
+!/dossier-client/
+!/bot-lark/
+
+# ---- a l'interieur des dossiers autorises ----
+# Les secrets ne partent JAMAIS : cle OpenRouter, secret Lark, cle API Odoo,
+# jeton du bot, mot de passe de la console.
+**/.env
+**/.env.*
+!**/.env.example
+
+**/node_modules/
+**/.next/
+**/__pycache__/
+**/*.pyc
+**/.DS_Store

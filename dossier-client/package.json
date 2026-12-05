@@ -1,0 +1,22 @@
+{
+  "name": "dossier-client",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Console interne Alpha Motors — dossier client, factures materielles, SAV. Lecture seule sur Odoo.",
+  "scripts": {
+    "dev": "next dev -p 3000",
+    "build": "next build",
+    "start": "next start -p 3000",
+    "lint": "next lint"
+  },
+  "dependencies": {
+    "next": "15.1.6",
+    "react": "19.0.0",
+    "react-dom": "19.0.0"
+  },
+  "devDependencies": {
+    "@types/node": "22.10.7",
+    "@types/react": "19.0.7",
+    "typescript": "5.7.3"
+  }
+}

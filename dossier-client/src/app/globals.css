@@ -1,0 +1,163 @@
+:root {
+  --fond: #f7f6f6;
+  --carte: #ffffff;
+  --creux: #efedee;
+  --encre: #1b1819;
+  --encre-douce: #574f51;
+  --encre-pale: #8b8285;
+  --trait: #ddd8d9;
+  --bordeaux: #851c2f;
+  --vert: #1d6346;
+  --vert-fond: #e4efea;
+  --ambre: #8a5612;
+  --ambre-fond: #f7ecdd;
+  --rouge: #9c2b1f;
+  --rouge-fond: #f8e8e6;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --fond: #171415;
+    --carte: #201c1e;
+    --creux: #110f10;
+    --encre: #efe9ea;
+    --encre-douce: #b4a9ac;
+    --encre-pale: #7e7375;
+    --trait: #332d2f;
+    --bordeaux: #e4859a;
+    --vert: #76c3a0;
+    --vert-fond: #17271f;
+    --ambre: #dba860;
+    --ambre-fond: #2a2015;
+    --rouge: #e88a7d;
+    --rouge-fond: #2b1715;
+  }
+}
+
+* { box-sizing: border-box; margin: 0; padding: 0; }
+
+body {
+  background: var(--fond);
+  color: var(--encre);
+  font-family: ui-sans-serif, -apple-system, "Segoe UI", Roboto, system-ui, sans-serif;
+  font-size: 15px;
+  line-height: 1.55;
+}
+
+a { color: var(--bordeaux); text-decoration: none; }
+a:hover { text-decoration: underline; }
+:focus-visible { outline: 2px solid var(--bordeaux); outline-offset: 2px; }
+
+.enveloppe { max-width: 1120px; margin: 0 auto; padding: 1.75rem 1.1rem 4rem; }
+
+.bandeau {
+  display: flex; align-items: baseline; gap: 0.9rem; flex-wrap: wrap;
+  padding-bottom: 0.8rem; margin-bottom: 1.5rem;
+  border-bottom: 2px solid var(--bordeaux);
+}
+.bandeau h1 { font-size: 1.3rem; letter-spacing: -0.01em; }
+.bandeau .sous { color: var(--encre-pale); font-size: 0.85rem; }
+
+.carte {
+  background: var(--carte); border: 1px solid var(--trait);
+  border-radius: 5px; padding: 1.1rem 1.25rem; margin-bottom: 1.1rem;
+}
+.carte h2 {
+  font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.1em;
+  color: var(--bordeaux); margin-bottom: 0.8rem; font-weight: 600;
+}
+
+.defilement { overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; font-size: 0.875rem; }
+th {
+  text-align: left; font-size: 0.68rem; text-transform: uppercase;
+  letter-spacing: 0.07em; color: var(--encre-pale); font-weight: 500;
+  padding: 0.5rem 0.7rem; background: var(--creux);
+  border-bottom: 1px solid var(--trait); white-space: nowrap;
+}
+td { padding: 0.55rem 0.7rem; border-bottom: 1px solid var(--trait); vertical-align: top; }
+tr:last-child td { border-bottom: none; }
+.chiffre { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.mono { font-family: ui-monospace, "Cascadia Mono", Consolas, monospace; font-size: 0.85em; }
+
+.pastille {
+  display: inline-block; font-size: 0.68rem; font-weight: 600;
+  text-transform: uppercase; letter-spacing: 0.04em;
+  padding: 0.15em 0.5em; border-radius: 3px; white-space: nowrap;
+}
+.pastille.ok { background: var(--vert-fond); color: var(--vert); }
+.pastille.alerte { background: var(--ambre-fond); color: var(--ambre); }
+.pastille.ko { background: var(--rouge-fond); color: var(--rouge); }
+
+.recherche { display: flex; gap: 0.6rem; margin-bottom: 1.2rem; flex-wrap: wrap; }
+input[type="text"], input[type="password"] {
+  flex: 1 1 260px; min-width: 0;
+  padding: 0.55rem 0.75rem; font: inherit;
+  color: var(--encre); background: var(--carte);
+  border: 1px solid var(--trait); border-radius: 4px;
+}
+button {
+  padding: 0.55rem 1.1rem; font: inherit; font-weight: 600;
+  color: #fff; background: var(--bordeaux);
+  border: none; border-radius: 4px; cursor: pointer;
+}
+button:hover { opacity: 0.9; }
+
+.panne {
+  background: var(--rouge-fond); border-left: 3px solid var(--rouge);
+  border-radius: 0 4px 4px 0; padding: 1rem 1.2rem; margin-bottom: 1.1rem;
+  color: var(--encre);
+}
+.vide { color: var(--encre-pale); padding: 1.2rem 0; }
+.detail { color: var(--encre-douce); font-size: 0.85rem; }
+.grille { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 0.9rem; }
+dl.paire { display: grid; grid-template-columns: auto 1fr; gap: 0.3rem 0.8rem; font-size: 0.875rem; }
+dl.paire dt { color: var(--encre-pale); }
+
+.ruban-demo {
+  background: var(--ambre-fond);
+  color: var(--ambre);
+  border-bottom: 1px solid var(--ambre);
+  padding: 0.5rem 1.1rem;
+  font-size: 0.8rem;
+  text-align: center;
+}
+.ruban-demo code {
+  font-family: ui-monospace, Consolas, monospace;
+  background: transparent;
+  font-weight: 600;
+}
+
+/* ---- bouton de telechargement du PDF ---- */
+.bouton-pdf {
+  display: inline-block;
+  padding: 0.4rem 0.85rem;
+  font-size: 0.82rem; font-weight: 600;
+  color: #fff; background: var(--bordeaux);
+  border-radius: 4px; white-space: nowrap;
+}
+.bouton-pdf:hover { opacity: 0.88; text-decoration: none; }
+.bouton-pdf.gros { padding: 0.6rem 1.3rem; font-size: 0.95rem; }
+
+@media (prefers-color-scheme: dark) {
+  .bouton-pdf { color: #1b1819; }
+}
+
+/* ---- bloc d'action de la facture materielle ---- */
+.action {
+  display: flex; align-items: center; gap: 1.1rem;
+  flex-wrap: wrap;
+}
+.numero-gros { font-size: 1.15rem; font-weight: 600; letter-spacing: 0.01em; }
+
+.bloque-titre { font-weight: 600; margin-bottom: 0.6rem; }
+.manquants { margin: 0 0 0.9rem 1.1rem; display: flex; flex-direction: column; gap: 0.55rem; }
+.manquants li::marker { color: var(--rouge); }
+.avertissements {
+  margin: 0.9rem 0 0 1.1rem;
+  color: var(--encre-douce); font-size: 0.85rem;
+  display: flex; flex-direction: column; gap: 0.25rem;
+}
+.avertissements li::marker { color: var(--ambre); }
+
+tr.total td { border-top: 1px solid var(--rule-strong); border-bottom: none; }
