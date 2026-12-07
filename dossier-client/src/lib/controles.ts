@@ -150,25 +150,6 @@ export async function controlerDossier(pickingId: number): Promise<Dossier | nul
 
   const controles: Controle[] = [];
 
-  // --- 0. Ce n'est pas une reparation -----------------------------------
-  // Un devis R000xx est du garage. Les produits garage etant declares `consu`
-  // et non `service`, Odoo leur fabrique un bon de livraison — qui atterrissait
-  // ici comme un dossier vehicule. Une facture materielle accompagne un
-  // vehicule livre, pas une vidange : on bloque avant tout le reste.
-  if (estReparation(nomDe(picking.sale_id))) {
-    controles.push({
-      cle: "reparation",
-      libelle: "Nature du dossier",
-      ok: false,
-      bloquant: true,
-      detail: `${nomDe(picking.sale_id)} est un devis de reparation, pas une vente de vehicule`,
-      quoiFaire:
-        "Aucune facture materielle ici. Le document attendu est la proforma " +
-        "garage, puis la facture et le recu de paiement. Ne jamais tirer un " +
-        "numero FACT/MAT sur une reparation : il serait perdu pour un vehicule.",
-    });
-  }
-
   // --- 1. Le transfert ne doit pas etre annule ---------------------------
   // FACT/MAT 260073 est attache a AMC/OUT/00205, un transfert annule : le
   // numero est brule et un client peut detenir un document sans livraison.
@@ -321,6 +302,49 @@ export async function controlerDossier(pickingId: number): Promise<Dossier | nul
   };
   const serialise = moves.filter((m) => m.has_tracking === "serial");
   const ligneVehicule = serialise[0] ?? moves.find(estVehicule) ?? moves[0];
+
+  // --- 0. Ce dossier remet-il vraiment un vehicule ? --------------------
+  // Place en tete de liste (unshift) parce que c'est la question prealable :
+  // si la reponse est non, aucun autre controle n'a de sens.
+  //
+  // Deux signaux en OU, le meme couple que la liste (voir supportsDeFacture
+  // dans liste.ts) : une ligne a numero de serie, ou une ligne rangee dans la
+  // branche de categories « Vehicule ». Il faut les deux parce que « pick up
+  // GWM WING 7 », « Deepal G-318 » et « yutong » sont de vrais vehicules
+  // laisses en categorie « All », tandis qu'un vehicule mal configure pourrait
+  // n'avoir aucun numero de serie.
+  //
+  // Un devis de reparation (R000xx) est ecarte d'office, quel que soit son
+  // contenu.
+  const estCategorieVehicule = (m: Move) => {
+    const p = produits.find((x) => x.id === idDe(m.product_id));
+    return /v[eé]hicule/i.test(nomDe(p?.categ_id ?? false));
+  };
+  const reparation = estReparation(nomDe(picking.sale_id));
+  const remetUnVehicule =
+    !reparation
+    && moves.some((m) => m.has_tracking === "serial" || estCategorieVehicule(m));
+
+  if (!remetUnVehicule) {
+    controles.unshift({
+      cle: "nature",
+      libelle: "Nature du dossier",
+      ok: false,
+      bloquant: true,
+      detail: reparation
+        ? `${nomDe(picking.sale_id)} est un devis de reparation, pas une vente de vehicule`
+        : "Aucune ligne de ce transfert n'est un vehicule — ce sont des pieces ou des prestations",
+      quoiFaire:
+        "Aucune facture materielle ici. Le document attendu est la proforma " +
+        "garage, puis la facture et le recu de paiement. Ne jamais tirer un " +
+        "numero FACT/MAT sur une reparation : il serait perdu pour un vehicule." +
+        (reparation
+          ? ""
+          : " Si c'est pourtant bien une livraison de vehicule, le produit est " +
+            "mal configure : il lui manque le suivi par numero de serie ou la " +
+            "categorie Vehicule."),
+    });
+  }
 
   // Un bon qui ne vend que des pieces ou des prestations n'a pas de chassis a
   // porter. Exiger un chassis dessus produisait 31 faux blocages sur 44

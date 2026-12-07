@@ -50,17 +50,68 @@ type Picking = {
 };
 
 /**
- * Retire les bons de livraison issus d'un devis de reparation (voir
- * `estReparation` dans odoo.ts) : une reparation n'a pas de facture
- * materielle.
+ * Les produits ranges sous la categorie « Vehicule » (racine ou l'une de ses
+ * sous-categories : SUV, Berline, Pick Up, 4x4, Chassis Militaire...).
  *
- * Le tri se fait APRES la lecture et non dans le domaine Odoo : il n'existe
- * pas d'operateur « ne commence pas par » fiable en domaine, et un
- * `["sale_id.name", "not like", "R"]` exclurait toute commande contenant un R
- * n'importe ou dans son nom.
+ * `complete_name` porte le chemin complet, donc un `ilike "Vehicule"` attrape
+ * toute la branche d'un coup. Verifie le 07/12/2026 : aucune autre categorie
+ * du catalogue ne contient ce mot (Accessoires, Pieces detachees, Services,
+ * Entretien, Remise...), le filtre ne peut donc pas deborder.
  */
-function sansReparations(pickings: Picking[]): Picking[] {
-  return pickings.filter((p) => !estReparation(nomDe(p.sale_id)));
+async function produitsVehicule(idsProduit: number[]): Promise<Set<number>> {
+  const uniques = [...new Set(idsProduit)];
+  if (uniques.length === 0) return new Set();
+  const lignes = await lire<{ id: number }>(
+    "product.product",
+    [["id", "in", uniques], ["categ_id.complete_name", "ilike", "Véhicule"]],
+    ["id"],
+    { limit: 500 }
+  );
+  return new Set(lignes.map((l) => l.id));
+}
+
+/**
+ * Ne garde que les transferts qui remettent reellement un VEHICULE.
+ *
+ * Une facture materielle accompagne un vehicule livre. Deux criteres, en OU,
+ * et c'est le OU qui compte :
+ *
+ *   - une ligne a NUMERO DE SERIE  (`has_tracking === "serial"`)
+ *   - ou une ligne dont le produit est dans la branche « Vehicule »
+ *
+ * Pourquoi les deux. La categorie seule ne suffit pas : « pick up GWM WING
+ * 7 », « Deepal G-318 » et « yutong » sont de vrais vehicules ranges dans la
+ * categorie « All », et un filtre par categorie les aurait fait disparaitre de
+ * la liste. Le numero de serie seul ne suffit pas non plus : il vit sur le
+ * produit, et un vehicule mal configure n'en aurait pas.
+ *
+ * Le critere serie a un second merite : `has_tracking` est stocke sur le
+ * mouvement, pas lu sur le produit. Il reste donc juste meme quand le produit
+ * a ete archive depuis — ce qui est le cas de plusieurs variantes de vehicules
+ * vendues en 2025.
+ *
+ * Dans l'autre sens, quelques pieces sont suivies au numero de serie (Jante,
+ * Systeme de suspension, Kit Jantes-Pneus). Elles passeront donc le filtre.
+ * C'est volontaire : mieux vaut afficher un dossier a tort que cacher une
+ * vraie livraison de vehicule.
+ *
+ * Un transfert sans aucune ligne ne remet rien : il sort aussi.
+ */
+function supportsDeFacture(
+  pickings: Picking[],
+  moves: MoveListe[],
+  vehicules: Set<number>
+): Picking[] {
+  return pickings.filter((p) => {
+    // Un devis de reparation est du garage, quel que soit son contenu.
+    if (estReparation(nomDe(p.sale_id))) return false;
+    return moves.some((m) => {
+      if (idDe(m.picking_id) !== p.id) return false;
+      const idProduit = idDe(m.product_id);
+      return m.has_tracking === "serial"
+        || (idProduit !== null && vehicules.has(idProduit));
+    });
+  });
 }
 
 /**
@@ -108,20 +159,20 @@ export async function listerDossiers(recherche: string): Promise<LigneListe[]> {
     );
   }
 
-  const pickings = sansReparations(await lire<Picking>(
+  const bruts = await lire<Picking>(
     "stock.picking",
     domaine,
     ["name", "state", "partner_id", "sale_id", "x_studio_numero_facture_materielle", "date_done", "move_ids"],
     { limit: 60, order: "id desc" }
-  ));
+  );
 
-  if (pickings.length === 0) {
+  if (bruts.length === 0) {
     // Dernier recours : l'utilisateur a peut-etre tape un numero de chassis.
     if (terme.length >= 6) return await parChassis(terme);
     return [];
   }
 
-  const tousLesMoves = pickings.flatMap((p) => p.move_ids);
+  const tousLesMoves = bruts.flatMap((p) => p.move_ids);
   const moves = tousLesMoves.length
     ? await lire<MoveListe>(
         "stock.move",
@@ -130,6 +181,12 @@ export async function listerDossiers(recherche: string): Promise<LigneListe[]> {
         { limit: 300 }
       )
     : [];
+
+  const vehicules = await produitsVehicule(
+    moves.map((m) => idDe(m.product_id)).filter((x): x is number => x !== null)
+  );
+  const pickings = supportsDeFacture(bruts, moves, vehicules);
+  if (pickings.length === 0) return [];
 
   const commandes = pickings.map((p) => nomDe(p.sale_id)).filter(Boolean);
   const factures = commandes.length
@@ -156,20 +213,26 @@ export async function listerDossiers(recherche: string): Promise<LigneListe[]> {
 export async function listerAttente(): Promise<LigneListe[]> {
   if (MODE_DEMO) return (await listerDemo("")).filter((l) => l.manques.length > 0);
 
-  const pickings = sansReparations(await lire<Picking>(
+  const bruts = await lire<Picking>(
     "stock.picking",
     [["picking_type_id.code", "=", "outgoing"], ["state", "=", "assigned"]],
     ["name", "state", "partner_id", "sale_id", "x_studio_numero_facture_materielle", "date_done", "move_ids"],
     { limit: 300, order: "id desc" }
-  ));
-  if (pickings.length === 0) return [];
+  );
+  if (bruts.length === 0) return [];
 
   const moves = await lire<MoveListe>(
     "stock.move",
-    [["id", "in", pickings.flatMap((p) => p.move_ids)]],
+    [["id", "in", bruts.flatMap((p) => p.move_ids)]],
     ["picking_id", "product_id", "x_numero_serie", "sale_line_id", "has_tracking"],
     { limit: 900 }
   );
+  const vehicules = await produitsVehicule(
+    moves.map((m) => idDe(m.product_id)).filter((x): x is number => x !== null)
+  );
+  const pickings = supportsDeFacture(bruts, moves, vehicules);
+  if (pickings.length === 0) return [];
+
   const commandes = pickings.map((p) => nomDe(p.sale_id)).filter(Boolean);
   const factures = commandes.length
     ? await lire<{ invoice_origin: string | false; amount_residual: number; state: string }>(
@@ -207,18 +270,24 @@ async function parChassis(chassis: string): Promise<LigneListe[]> {
     .filter((x): x is number => x !== null);
   if (ids.length === 0) return [];
 
-  const pickings = sansReparations(await lire<Picking>(
+  const bruts = await lire<Picking>(
     "stock.picking",
     [["id", "in", ids]],
     ["name", "state", "partner_id", "sale_id", "x_studio_numero_facture_materielle", "date_done", "move_ids"],
     { limit: 20 }
-  ));
+  );
   const detailMoves = await lire<MoveListe>(
     "stock.move",
-    [["id", "in", pickings.flatMap((p) => p.move_ids)]],
+    [["id", "in", bruts.flatMap((p) => p.move_ids)]],
     ["picking_id", "product_id", "x_numero_serie", "sale_line_id", "has_tracking"],
     { limit: 100 }
   );
+  const vehicules = await produitsVehicule(
+    detailMoves.map((m) => idDe(m.product_id)).filter((x): x is number => x !== null)
+  );
+  const pickings = supportsDeFacture(bruts, detailMoves, vehicules);
+  if (pickings.length === 0) return [];
+
   const commandes = pickings.map((p) => nomDe(p.sale_id)).filter(Boolean);
   const factures = commandes.length
     ? await lire<{ invoice_origin: string | false; amount_residual: number; state: string }>(
