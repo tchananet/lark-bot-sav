@@ -103,14 +103,27 @@ function supportsDeFacture(
   vehicules: Set<number>
 ): Picking[] {
   return pickings.filter((p) => {
-    // Un devis de reparation est du garage, quel que soit son contenu.
-    if (estReparation(nomDe(p.sale_id))) return false;
-    return moves.some((m) => {
-      if (idDe(m.picking_id) !== p.id) return false;
+    const miens = moves.filter((m) => idDe(m.picking_id) === p.id);
+    const estCategorieVehicule = (m: MoveListe) => {
       const idProduit = idDe(m.product_id);
-      return m.has_tracking === "serial"
-        || (idProduit !== null && vehicules.has(idProduit));
-    });
+      return idProduit !== null && vehicules.has(idProduit);
+    };
+
+    // Sur un devis de reparation, on exige le signal FORT : la categorie
+    // Vehicule. Le numero de serie seul ne suffit pas, car quelques pieces en
+    // portent un (Jante, Systeme de suspension, Kit Jantes-Pneus) et une
+    // reparation qui en contiendrait passerait a tort.
+    //
+    // Mais le CONTENU primait sur le numero, et c'est la lecon du
+    // 07/12/2026 : AMC/OUT/00110 est une vraie livraison (Haval M6 Plus,
+    // chassis LGWEF4A5XPF387449, FACT/MAT 260049 attribue) rattachee a
+    // R00015 — une commande de vehicule renommee par erreur avec la sequence
+    // des reparations. Un veto absolu sur le prefixe R la faisait disparaitre
+    // de la liste. Une erreur de numerotation ne doit jamais cacher une
+    // livraison reelle.
+    if (estReparation(nomDe(p.sale_id))) return miens.some(estCategorieVehicule);
+
+    return miens.some((m) => m.has_tracking === "serial" || estCategorieVehicule(m));
   });
 }
 

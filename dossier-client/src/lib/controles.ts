@@ -320,10 +320,15 @@ export async function controlerDossier(pickingId: number): Promise<Dossier | nul
     const p = produits.find((x) => x.id === idDe(m.product_id));
     return /v[eé]hicule/i.test(nomDe(p?.categ_id ?? false));
   };
+  // Sur un devis de reparation on exige le signal FORT (la categorie
+  // Vehicule) et non le simple numero de serie, que portent aussi quelques
+  // pieces. Mais le contenu l'emporte sur le numero : AMC/OUT/00110 est une
+  // vraie livraison rattachee a R00015, une commande de vehicule renommee par
+  // erreur. Voir supportsDeFacture dans liste.ts.
   const reparation = estReparation(nomDe(picking.sale_id));
-  const remetUnVehicule =
-    !reparation
-    && moves.some((m) => m.has_tracking === "serial" || estCategorieVehicule(m));
+  const remetUnVehicule = reparation
+    ? moves.some(estCategorieVehicule)
+    : moves.some((m) => m.has_tracking === "serial" || estCategorieVehicule(m));
 
   if (!remetUnVehicule) {
     controles.unshift({
