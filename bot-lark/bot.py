@@ -169,6 +169,75 @@ def lien_pdf(picking_id):
     return "{}/report/pdf/{}/{}".format(ODOO_URL, NOM_RAPPORT, picking_id)
 
 
+def _televerser_fichier(octets, nom):
+    """
+    Depose un fichier chez Lark et rend sa file_key.
+
+    Lark exige deux temps : on televerse d'abord (im/v1/files), puis on envoie
+    un message qui ne porte que la cle. On ne peut pas joindre les octets
+    directement a un message.
+    """
+    for essai in (1, 2):
+        jeton = jeton_lark()
+        if not jeton:
+            return None
+        try:
+            reponse = requests.post(
+                BASE_LARK + "/im/v1/files",
+                headers={"Authorization": "Bearer " + jeton},
+                data={"file_type": "pdf", "file_name": nom},
+                files={"file": (nom, octets, "application/pdf")},
+                timeout=60,
+            )
+            donnees = reponse.json()
+            if donnees.get("code") == 0:
+                return (donnees.get("data") or {}).get("file_key")
+            if essai == 1 and donnees.get("code") in (99991663, 99991664):
+                _jeton["valeur"] = None
+                continue
+            print(
+                "[lark] televersement refuse : code={} msg={}".format(
+                    donnees.get("code"), donnees.get("msg")
+                ),
+                file=sys.stderr,
+            )
+            return None
+        except Exception as erreur:
+            print("[lark] televersement impossible : {}".format(erreur), file=sys.stderr)
+            return None
+    return None
+
+
+def envoyer_facture(message_id, picking_id):
+    """
+    Depose le PDF de la facture materielle dans le fil de la conversation.
+
+    Les octets viennent de la console : c'est elle qui detient les
+    identifiants Odoo, et c'est elle qui refait tourner les controles avant de
+    rendre le fichier. Le bot ne decide donc jamais si un document peut sortir.
+
+    Rend True si le fichier est parti. En cas d'echec on ne dit rien ici : la
+    carte precedente porte deja le bouton de telechargement, qui reste un
+    chemin valable.
+    """
+    code, octets, nom = console.telecharger("/api/pdf/{}".format(picking_id))
+    if octets is None:
+        print(
+            "[bot] PDF indisponible pour le transfert {} (HTTP {}) : {}".format(
+                picking_id, code, nom
+            ),
+            file=sys.stderr,
+        )
+        return False
+
+    cle = _televerser_fichier(octets, nom)
+    if not cle:
+        return False
+
+    repondre(message_id, {"file_key": cle}, "file")
+    return True
+
+
 def carte_dossier(dossier, commentaire=""):
     """Carte d'un dossier : l'etat, et le bouton si c'est emissible."""
     client = dossier.get("client") or "Client inconnu"
@@ -461,6 +530,12 @@ def traiter(message_id, chat_id, demande, open_id):
         repondre(message_id, carte_attente(resultat.attente))
     elif resultat.dossier:
         repondre(message_id, carte_dossier(resultat.dossier, resultat.texte))
+        # Le dossier est emissible : on depose le PDF dans le fil, en plus du
+        # bouton. Le bouton seul obligeait a etre connecte a Odoo dans son
+        # navigateur ; depuis un telephone, cela revenait a ne pas avoir la
+        # facture. Si le depot echoue, le bouton reste la.
+        if resultat.dossier.get("pret"):
+            envoyer_facture(message_id, resultat.dossier.get("pickingId"))
     elif resultat.refus:
         repondre(message_id, carte_refus(resultat.refus, resultat.texte))
     else:

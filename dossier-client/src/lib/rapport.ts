@@ -11,7 +11,7 @@
  */
 
 /** Rapport Studio « Transfert Rapport » (ir.actions.report id 1287). */
-const NOM_RAPPORT =
+export const NOM_RAPPORT =
   "studio_customization.studio_report_docume_5186309a-8879-41ce-807c-a611eeaa5e05";
 
 export function lienPdf(pickingId: number): string {
