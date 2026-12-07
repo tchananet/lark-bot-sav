@@ -7,7 +7,8 @@
  * reserve a la fiche.
  */
 
-import { lire, idDe, nomDe, formaterDate, chassisParMouvement, type Lien } from "./odoo";
+import { lire, idDe, nomDe, formaterDate, chassisParMouvement, estReparation,
+  type Lien } from "./odoo";
 import { libelleEtat } from "./controles";
 import { MODE_DEMO, listerDemo } from "./demo";
 
@@ -47,6 +48,20 @@ type Picking = {
   date_done: string | false;
   move_ids: number[];
 };
+
+/**
+ * Retire les bons de livraison issus d'un devis de reparation (voir
+ * `estReparation` dans odoo.ts) : une reparation n'a pas de facture
+ * materielle.
+ *
+ * Le tri se fait APRES la lecture et non dans le domaine Odoo : il n'existe
+ * pas d'operateur « ne commence pas par » fiable en domaine, et un
+ * `["sale_id.name", "not like", "R"]` exclurait toute commande contenant un R
+ * n'importe ou dans son nom.
+ */
+function sansReparations(pickings: Picking[]): Picking[] {
+  return pickings.filter((p) => !estReparation(nomDe(p.sale_id)));
+}
 
 /**
  * Numeros de facture materielle portes par PLUSIEURS transferts.
@@ -93,12 +108,12 @@ export async function listerDossiers(recherche: string): Promise<LigneListe[]> {
     );
   }
 
-  const pickings = await lire<Picking>(
+  const pickings = sansReparations(await lire<Picking>(
     "stock.picking",
     domaine,
     ["name", "state", "partner_id", "sale_id", "x_studio_numero_facture_materielle", "date_done", "move_ids"],
     { limit: 60, order: "id desc" }
-  );
+  ));
 
   if (pickings.length === 0) {
     // Dernier recours : l'utilisateur a peut-etre tape un numero de chassis.
@@ -141,12 +156,12 @@ export async function listerDossiers(recherche: string): Promise<LigneListe[]> {
 export async function listerAttente(): Promise<LigneListe[]> {
   if (MODE_DEMO) return (await listerDemo("")).filter((l) => l.manques.length > 0);
 
-  const pickings = await lire<Picking>(
+  const pickings = sansReparations(await lire<Picking>(
     "stock.picking",
     [["picking_type_id.code", "=", "outgoing"], ["state", "=", "assigned"]],
     ["name", "state", "partner_id", "sale_id", "x_studio_numero_facture_materielle", "date_done", "move_ids"],
     { limit: 300, order: "id desc" }
-  );
+  ));
   if (pickings.length === 0) return [];
 
   const moves = await lire<MoveListe>(
@@ -192,12 +207,12 @@ async function parChassis(chassis: string): Promise<LigneListe[]> {
     .filter((x): x is number => x !== null);
   if (ids.length === 0) return [];
 
-  const pickings = await lire<Picking>(
+  const pickings = sansReparations(await lire<Picking>(
     "stock.picking",
     [["id", "in", ids]],
     ["name", "state", "partner_id", "sale_id", "x_studio_numero_facture_materielle", "date_done", "move_ids"],
     { limit: 20 }
-  );
+  ));
   const detailMoves = await lire<MoveListe>(
     "stock.move",
     [["id", "in", pickings.flatMap((p) => p.move_ids)]],

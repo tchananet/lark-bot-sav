@@ -10,7 +10,7 @@
  */
 
 import { lire, compter, idDe, nomDe, formaterFcfa, formaterDate,
-  chassisParMouvement, chassisPlausible, type Lien } from "./odoo";
+  chassisParMouvement, chassisPlausible, estReparation, type Lien } from "./odoo";
 import { MODE_DEMO, dossierDemo, prochainNumeroDemo } from "./demo";
 
 export type Controle = {
@@ -149,6 +149,25 @@ export async function controlerDossier(pickingId: number): Promise<Dossier | nul
   if (!picking) return null;
 
   const controles: Controle[] = [];
+
+  // --- 0. Ce n'est pas une reparation -----------------------------------
+  // Un devis R000xx est du garage. Les produits garage etant declares `consu`
+  // et non `service`, Odoo leur fabrique un bon de livraison — qui atterrissait
+  // ici comme un dossier vehicule. Une facture materielle accompagne un
+  // vehicule livre, pas une vidange : on bloque avant tout le reste.
+  if (estReparation(nomDe(picking.sale_id))) {
+    controles.push({
+      cle: "reparation",
+      libelle: "Nature du dossier",
+      ok: false,
+      bloquant: true,
+      detail: `${nomDe(picking.sale_id)} est un devis de reparation, pas une vente de vehicule`,
+      quoiFaire:
+        "Aucune facture materielle ici. Le document attendu est la proforma " +
+        "garage, puis la facture et le recu de paiement. Ne jamais tirer un " +
+        "numero FACT/MAT sur une reparation : il serait perdu pour un vehicule.",
+    });
+  }
 
   // --- 1. Le transfert ne doit pas etre annule ---------------------------
   // FACT/MAT 260073 est attache a AMC/OUT/00205, un transfert annule : le

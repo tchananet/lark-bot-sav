@@ -245,6 +245,28 @@ export function chassisPlausible(valeur: string): boolean {
   return /^[A-HJ-NPR-Z0-9]{17}$/.test(valeur.trim().toUpperCase());
 }
 
+/**
+ * Un devis de REPARATION (garage), reconnu a son numero R000xx.
+ *
+ * Ces devis sortent de la sequence `sale.order.reparation`, distincte de la
+ * sequence des ventes (S00xxx). Le piege : les produits garage sont declares
+ * `consu` et non `service`, et Odoo cree donc un bon de livraison pour une
+ * reparation. Constate le 07/12/2026 sur AMC/OUT/00144 (« Reparation
+ * vehicule », devis R00006) et AMC/OUT/00190 (« reparation des deux sieges
+ * rotatifs », devis R00020) : tous deux figuraient dans la liste d'attente des
+ * factures materielles, et la console etait prete a leur attribuer un numero.
+ *
+ * Une facture materielle accompagne un VEHICULE LIVRE, pas une vidange. Ces
+ * transferts sont donc exclus partout, liste comme fiche.
+ *
+ * On lit le nom vivant de la commande (`sale_id`) plutot que le champ texte
+ * `origin` du transfert : `origin` est une copie figee au moment de la
+ * creation, et on a vu des commandes renommees apres coup.
+ */
+export function estReparation(nomCommande: string): boolean {
+  return /^R\d/.test(nomCommande.trim());
+}
+
 /** Les many2one d'Odoo arrivent sous la forme [id, "libelle"] ou false. */
 export type Lien = [number, string] | false;
 

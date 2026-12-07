@@ -13,6 +13,9 @@
 !/docker-compose.yml
 !/dossier-client/
 !/bot-lark/
+# Code des actions serveur Odoo, a coller dans Studio. Du code et des noms de
+# champs, aucune donnee client.
+!/odoo/
 
 # ---- a l'interieur des dossiers autorises ----
 # Les secrets ne partent JAMAIS : cle OpenRouter, secret Lark, cle API Odoo,
