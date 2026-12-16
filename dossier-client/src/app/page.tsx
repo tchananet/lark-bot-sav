@@ -41,6 +41,10 @@ export default async function Liste({
         ) : null}
       </div>
 
+      <p style={{ marginBottom: "1.2rem" }}>
+        <Link href="/clients">Chercher un client →</Link>
+      </p>
+
       <form className="recherche" action="/" method="get">
         <input
           type="text"
