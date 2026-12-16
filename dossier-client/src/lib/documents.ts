@@ -160,12 +160,17 @@ class SourceDisque implements SourceDocuments {
 //   DOCUMENTS_SOURCE=supabase
 //   SUPABASE_URL=https://xxxx.supabase.co
 //   SUPABASE_KEY=<cle service ou anon selon la politique RLS>
-//   SUPABASE_TABLE_DOCUMENTS=documents        (par defaut)
-//   SUPABASE_BUCKET_DOCUMENTS=documents       (par defaut)
+//   SUPABASE_TABLE_DOCUMENTS=alpha_documents   (par defaut)
+//   SUPABASE_BUCKET_DOCUMENTS=alpha-documents  (par defaut)
 //
-// La table attendue porte au moins : cle, nom, nature, chassis (tableau),
-// client, pages. Le lien est construit vers le stockage public ; si le bucket
-// est prive, il faudra une URL signee — a brancher ici le jour venu.
+// La table public.alpha_documents porte : cle, nom, nature, chassis
+// (tableau), client, pages. Elle a RLS active et AUCUNE politique : seule la
+// cle service_role y accede, et elle ne doit jamais quitter le serveur. Ces
+// documents contiennent des CNI, des contrats signes et des actes d'huissier.
+//
+// Le bucket alpha-documents est PUBLIC pour l'instant : le lien construit
+// ci-dessous s'ouvre directement. Le jour ou il passera en prive, c'est ici
+// qu'il faudra generer une URL signee.
 // ---------------------------------------------------------------------------
 
 type LigneSupabase = {
@@ -279,8 +284,8 @@ export function sourceDocuments(): SourceDocuments {
       return new SourceSupabase(
         url,
         cle,
-        process.env.SUPABASE_TABLE_DOCUMENTS ?? "documents",
-        process.env.SUPABASE_BUCKET_DOCUMENTS ?? "documents"
+        process.env.SUPABASE_TABLE_DOCUMENTS ?? "alpha_documents",
+        process.env.SUPABASE_BUCKET_DOCUMENTS ?? "alpha-documents"
       );
     }
     return new SourceAbsente();
