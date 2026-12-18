@@ -17,6 +17,19 @@ export class BaseIndisponible extends Error {
   }
 }
 
+/**
+ * Notre base est-elle seulement branchee ?
+ *
+ * Distinguer « pas configuree » de « vide » n'est pas un detail : le 18/12/2026
+ * les 29 rattachements importes etaient bien en base, mais le service tournait
+ * sans SUPABASE_URL ni SUPABASE_KEY. Les pages affichaient « aucune donnee » et
+ * tout le monde l'a cru, moi le premier. Une absence de configuration doit se
+ * voir, pas se confondre avec une absence de donnees.
+ */
+export function baseConfiguree(): boolean {
+  return Boolean(URL && CLE);
+}
+
 function verifierConfiguration(): void {
   if (!URL || !CLE) {
     throw new BaseIndisponible(

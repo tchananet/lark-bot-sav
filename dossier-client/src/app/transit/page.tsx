@@ -1,6 +1,6 @@
 import Link from "next/link";
 import {
-  dossiersBL, connaissementsHorsOdoo, type DossierBL,
+  dossiersBL, connaissementsHorsOdoo, declarationsLisibles, type DossierBL,
 } from "@/lib/transit";
 import { OdooIndisponible, OdooErreur } from "@/lib/odoo";
 import { FormulaireRattachement } from "./formulaire";
@@ -20,6 +20,7 @@ export default async function Transit() {
   let dossiers: DossierBL[] = [];
   let horsOdoo: { bl: string; commandes: string[] }[] = [];
   let panne: string | null = null;
+  const sourdine = await declarationsLisibles();
 
   try {
     dossiers = await dossiersBL();
@@ -49,6 +50,18 @@ export default async function Transit() {
       <p style={{ marginBottom: "1.2rem" }}>
         <Link href="/suivi">← Suivi des commandes</Link>
       </p>
+
+      {sourdine ? (
+        <div className="panne">
+          <strong>Rattachements declares illisibles</strong>
+          <br />
+          {sourdine}
+          <p className="detail">
+            La colonne « Commandes » ci-dessous reste juste : elle est deduite
+            d&apos;Odoo. Seules les declarations manquent a l&apos;appel.
+          </p>
+        </div>
+      ) : null}
 
       {panne ? (
         <div className="panne">

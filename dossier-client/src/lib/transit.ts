@@ -22,7 +22,7 @@
  */
 
 import { lire, idDe, nomDe, formaterDate, type Lien } from "./odoo";
-import { lireRest, ecrireRest } from "./base";
+import { lireRest, ecrireRest, baseConfiguree } from "./base";
 
 /** Les six statuts de `x_statut_transit`, dans l'ordre du parcours. */
 export type StatutTransit =
@@ -185,6 +185,9 @@ type LigneDeclaration = {
  * Tolerante a la panne : si notre base ne repond pas, on rend une table vide
  * plutot que de faire tomber la page. La deduction Odoo, elle, tient toujours
  * debout — c'est tout l'interet de ne pas avoir mis le socle dans Supabase.
+ *
+ * En revanche on ne masque PAS une base non configuree : `declarationsLisibles`
+ * le dit aux pages, qui l'affichent.
  */
 async function declarationsParBL(bls?: string[]): Promise<Map<string, string[]>> {
   const par = new Map<string, string[]>();
@@ -485,6 +488,25 @@ export async function declarerRattachement(entree: {
     },
     { surConflit: "bl,commande" }
   );
+}
+
+/**
+ * Les declarations sont-elles lisibles ?
+ *
+ * Rend la raison quand elles ne le sont pas, pour que la page distingue « rien
+ * n'est declare » de « on ne peut pas savoir ce qui est declare ».
+ */
+export async function declarationsLisibles(): Promise<string | null> {
+  if (!baseConfiguree()) {
+    return "SUPABASE_URL et SUPABASE_KEY ne sont pas definis sur ce service : "
+      + "les rattachements declares ne peuvent pas etre lus.";
+  }
+  try {
+    await lireRest<LigneDeclaration>("alpha_transit_declaration?select=bl&limit=1");
+    return null;
+  } catch (e) {
+    return e instanceof Error ? e.message : "notre base ne repond pas";
+  }
 }
 
 /** Le libelle de l'etape du protocole correspondant a un statut Odoo. */
