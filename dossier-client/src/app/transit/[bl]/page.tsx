@@ -28,8 +28,10 @@ export default async function Connaissement(
         <h1 className="mono">{bl}</h1>
         {dossier ? (
           <span className="sous">
-            {dossier.transporteur || "transporteur inconnu"}
-            {dossier.statut ? ` — ${dossier.statut}` : ""}
+            {dossier.id === 0
+              ? "declare chez nous, inconnu d'Odoo"
+              : (dossier.transporteur || "transporteur inconnu")
+                + (dossier.statut ? ` — ${dossier.statut}` : "")}
           </span>
         ) : null}
       </div>
@@ -46,6 +48,34 @@ export default async function Connaissement(
         </div>
       ) : !dossier ? (
         <p className="vide">Aucun dossier de transit sous ce numero.</p>
+      ) : dossier.id === 0 ? (
+        <>
+          <div className="carte">
+            <h2>Connu de nous seuls</h2>
+            <p>
+              Odoo n&apos;a aucun dossier de transit sous ce numero : ni
+              transporteur, ni dates, ni chassis rattache. Ce qui suit vient
+              de la declaration de rattachement saisie ici.
+            </p>
+          </div>
+
+          <div className="carte">
+            <h2>Commandes declarees</h2>
+            <ul className="manquants">
+              {dossier.declarees.map((c) => (
+                <li key={c}>
+                  <Link href={`/suivi/${encodeURIComponent(c)}`} className="mono">
+                    {c}
+                  </Link>
+                </li>
+              ))}
+            </ul>
+            <p className="detail">
+              Une intention, pas un fait : aucun chassis n&apos;est encore
+              affecte, donc rien ne confirme ce rattachement cote Odoo.
+            </p>
+          </div>
+        </>
       ) : (
         <>
           <div className="carte">

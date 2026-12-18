@@ -284,12 +284,22 @@ export async function dossiersBL(): Promise<DossierBL[]> {
   );
 }
 
-/** Un dossier precis, par son numero de connaissement. */
+/**
+ * Un dossier precis, par son numero de connaissement.
+ *
+ * Se rabat sur la declaration quand Odoo ignore le connaissement : 18 des 37
+ * numeros du tableur sont dans ce cas, et repondre « aucun dossier » alors
+ * qu'on sait quelles commandes voyagent dessus serait mentir par omission.
+ */
 export async function dossierParBL(bl: string): Promise<DossierBL | null> {
+  const nom = bl.trim();
   const [d] = await lire<DossierOdoo>(
-    "x_dossier_transit_bl", [["x_name", "=", bl.trim()]], CHAMPS, { limit: 1 }
+    "x_dossier_transit_bl", [["x_name", "=", nom]], CHAMPS, { limit: 1 }
   );
-  if (!d) return null;
+  if (!d) {
+    const commandes = await declarationsDuBL(nom);
+    return commandes.length > 0 ? dossierDeclare(nom, commandes) : null;
+  }
   const [noms, resolus, declarations] = await Promise.all([
     nomsDesLots(d.x_numeros_de_chassis),
     resoudreParLots(d.x_numeros_de_chassis),
@@ -368,23 +378,34 @@ export async function transitDeLaCommande(commande: string): Promise<DossierBL |
   if (declarations.length === 0) return null;
 
   const dossier = await dossierParBL(declarations[0].bl);
-  if (dossier) return { ...dossier, origine: "declaration" };
-
-  /**
-   * Le cas le plus frequent apres l'import du 18/12/2026 : 18 des
-   * connaissements declares n'ont aucun dossier dans Odoo. Les taire
-   * reviendrait a renvoyer l'agent vers le tableur — c'est precisement ce
-   * que cette plateforme existe pour eviter. On rend donc ce qu'on sait,
-   * meme si on ne sait qu'un numero.
-   */
-  return dossierMinimal(declarations[0]);
+  return dossier ? { ...dossier, origine: "declaration" } : null;
 }
 
-/** Un dossier reduit a ce que la declaration contient, sans dossier Odoo. */
-function dossierMinimal(d: Declaration): DossierBL {
+/** Les commandes declarees sur un connaissement. */
+async function declarationsDuBL(bl: string): Promise<string[]> {
+  if (!baseConfiguree()) return [];
+  try {
+    const lignes = await lireRest<LigneDeclaration>(
+      `alpha_transit_declaration?bl=eq.${encodeURIComponent(bl)}` +
+      "&select=commande&order=commande&limit=200"
+    );
+    return [...new Set(lignes.map((l) => l.commande))];
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * Un dossier reduit a ce que la declaration contient, sans dossier Odoo.
+ *
+ * Les taire reviendrait a renvoyer l'agent vers son tableur — c'est
+ * precisement ce que cette plateforme existe pour eviter. On rend donc ce
+ * qu'on sait, meme si on ne sait qu'un numero et des commandes.
+ */
+function dossierDeclare(bl: string, commandes: string[]): DossierBL {
   return {
     id: 0,
-    bl: d.bl,
+    bl,
     conteneur: "",
     transporteur: "",
     statut: "",
@@ -398,7 +419,7 @@ function dossierMinimal(d: Declaration): DossierBL {
     chassis: [],
     commandes: [],
     clients: [],
-    declarees: [d.commande],
+    declarees: commandes,
     ecarts: [],
     origine: "declaration",
   };

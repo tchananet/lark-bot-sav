@@ -65,6 +65,70 @@ export default async function Commande(
         </Link>
       </p>
 
+      {transit ? (
+        <div className="carte">
+          <h2>Transit maritime</h2>
+          <p className="detail">
+            {transit.origine === "deduction"
+              ? "Deduit d'Odoo par la chaine chassis → bon de livraison → connaissement : c'est un fait."
+              : "Declare a la reservation du conteneur, pas encore confirme par l'affectation d'un chassis : c'est une intention."}
+          </p>
+          <div className="grille">
+            <div>
+              <span className="detail">Connaissement</span>
+              <br />
+              <Link
+                href={`/transit/${encodeURIComponent(transit.bl)}`}
+                className="mono"
+              >
+                {transit.bl}
+              </Link>
+            </div>
+            {transit.id !== 0 ? (
+              <>
+                <div>
+                  <span className="detail">Transporteur</span>
+                  <br />
+                  {transit.transporteur || "—"}
+                </div>
+                <div>
+                  <span className="detail">Statut</span>
+                  <br />
+                  {transit.statut || "—"}
+                  {transit.etape !== null ? (
+                    <div className="detail">etape {transit.etape}</div>
+                  ) : null}
+                </div>
+                <div>
+                  <span className="detail">Arrivee</span>
+                  <br />
+                  <span className="chiffre">
+                    {transit.arriveeCameroun || transit.eta || "—"}
+                  </span>
+                  <div className="detail">
+                    {transit.arriveeCameroun ? "reelle" : transit.eta ? "prevue" : ""}
+                  </div>
+                </div>
+              </>
+            ) : null}
+          </div>
+          {transit.id === 0 ? (
+            <p className="detail">
+              Odoo n&apos;a pas de dossier pour ce connaissement : ni
+              transporteur, ni dates, ni chassis rattache. Seul le
+              rattachement a la commande est connu.
+            </p>
+          ) : null}
+          {etat && transit.etape !== null && transit.etape !== etat.etape ? (
+            <p className="pastille alerte">
+              Odoo place ce conteneur a l&apos;etape {transit.etape}, la saisie
+              dit {etat?.etape}. Odoo fait foi : il suit le vehicule, pas la
+              declaration.
+            </p>
+          ) : null}
+        </div>
+      ) : null}
+
       {panne ? (
         <div className="panne">
           <strong>Suivi injoignable</strong>
@@ -73,7 +137,9 @@ export default async function Commande(
         </div>
       ) : !etat ? (
         <p className="vide">
-          Cette commande n&apos;est pas encore suivie.{" "}
+          Aucune etape n&apos;a encore ete saisie pour cette commande. Ce que
+          la carte ci-dessus affiche vient d&apos;Odoo ou de la declaration de
+          rattachement, pas de la saisie.{" "}
           <Link href={`/suivi/saisie?commande=${encodeURIComponent(commande)}`}>
             Enregistrer sa premiere etape
           </Link>
@@ -129,59 +195,6 @@ export default async function Commande(
             </div>
             {etat.note ? <p className="detail">{etat.note}</p> : null}
           </div>
-
-          {transit ? (
-            <div className="carte">
-              <h2>Transit maritime</h2>
-              <p className="detail">
-                {transit.origine === "deduction"
-                  ? "Deduit d'Odoo par la chaine chassis → bon de livraison → connaissement : c'est un fait."
-                  : "Declare a la reservation du conteneur, pas encore confirme par l'affectation d'un chassis : c'est une intention."}
-              </p>
-              <div className="grille">
-                <div>
-                  <span className="detail">Connaissement</span>
-                  <br />
-                  <Link
-                    href={`/transit/${encodeURIComponent(transit.bl)}`}
-                    className="mono"
-                  >
-                    {transit.bl}
-                  </Link>
-                </div>
-                <div>
-                  <span className="detail">Transporteur</span>
-                  <br />
-                  {transit.transporteur || "—"}
-                </div>
-                <div>
-                  <span className="detail">Statut</span>
-                  <br />
-                  {transit.statut || "—"}
-                  {transit.etape !== null ? (
-                    <div className="detail">etape {transit.etape}</div>
-                  ) : null}
-                </div>
-                <div>
-                  <span className="detail">Arrivee</span>
-                  <br />
-                  <span className="chiffre">
-                    {transit.arriveeCameroun || transit.eta || "—"}
-                  </span>
-                  <div className="detail">
-                    {transit.arriveeCameroun ? "reelle" : transit.eta ? "prevue" : ""}
-                  </div>
-                </div>
-              </div>
-              {transit.etape !== null && transit.etape !== etat.etape ? (
-                <p className="pastille alerte">
-                  Odoo place ce conteneur a l&apos;etape {transit.etape}, la saisie
-                  dit {etat.etape}. Odoo fait foi : il suit le vehicule, pas la
-                  declaration.
-                </p>
-              ) : null}
-            </div>
-          ) : null}
 
           <div className="carte">
             <h2>Parcours</h2>
