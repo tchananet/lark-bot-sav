@@ -365,8 +365,78 @@ export async function transitDeLaCommande(commande: string): Promise<DossierBL |
   if (declarations.length === 0) return null;
 
   const dossier = await dossierParBL(declarations[0].bl);
-  if (!dossier) return null;
-  return { ...dossier, origine: "declaration" };
+  if (dossier) return { ...dossier, origine: "declaration" };
+
+  /**
+   * Le cas le plus frequent apres l'import du 18/12/2026 : 18 des
+   * connaissements declares n'ont aucun dossier dans Odoo. Les taire
+   * reviendrait a renvoyer l'agent vers le tableur — c'est precisement ce
+   * que cette plateforme existe pour eviter. On rend donc ce qu'on sait,
+   * meme si on ne sait qu'un numero.
+   */
+  return dossierMinimal(declarations[0]);
+}
+
+/** Un dossier reduit a ce que la declaration contient, sans dossier Odoo. */
+function dossierMinimal(d: Declaration): DossierBL {
+  return {
+    id: 0,
+    bl: d.bl,
+    conteneur: "",
+    transporteur: "",
+    statut: "",
+    etape: null,
+    departChine: "",
+    eta: "",
+    arriveeCameroun: "",
+    sortiePort: "",
+    documentsOk: false,
+    shipsgoId: "",
+    chassis: [],
+    commandes: [],
+    clients: [],
+    declarees: [d.commande],
+    ecarts: [],
+    origine: "declaration",
+  };
+}
+
+/**
+ * Les connaissements declares chez nous dont Odoo n'a aucun dossier.
+ *
+ * Ce n'est pas une anomalie a corriger en silence : c'est la mesure de ce que
+ * le tableur savait et qu'Odoo ignorait.
+ */
+export async function connaissementsHorsOdoo(): Promise<
+  { bl: string; commandes: string[] }[]
+> {
+  let lignes: LigneDeclaration[];
+  try {
+    lignes = await lireRest<LigneDeclaration>(
+      "alpha_transit_declaration?select=bl,commande&order=bl&limit=1000"
+    );
+  } catch {
+    return [];
+  }
+  const declares = new Map<string, string[]>();
+  for (const l of lignes) {
+    const liste = declares.get(l.bl) ?? [];
+    if (!liste.includes(l.commande)) liste.push(l.commande);
+    declares.set(l.bl, liste);
+  }
+  if (declares.size === 0) return [];
+
+  const connus = await lire<{ x_name: string }>(
+    "x_dossier_transit_bl",
+    [["x_name", "in", [...declares.keys()]]],
+    ["x_name"],
+    { limit: 500 }
+  );
+  const nomsConnus = new Set(connus.map((d) => texte(d.x_name)));
+
+  return [...declares.entries()]
+    .filter(([bl]) => !nomsConnus.has(bl))
+    .map(([bl, commandes]) => ({ bl, commandes }));
 }
 
 /** Les declarations portant sur une commande. */

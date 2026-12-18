@@ -1,5 +1,7 @@
 import Link from "next/link";
-import { dossiersBL, type DossierBL } from "@/lib/transit";
+import {
+  dossiersBL, connaissementsHorsOdoo, type DossierBL,
+} from "@/lib/transit";
 import { OdooIndisponible, OdooErreur } from "@/lib/odoo";
 import { FormulaireRattachement } from "./formulaire";
 
@@ -16,10 +18,12 @@ export const dynamic = "force-dynamic";
  */
 export default async function Transit() {
   let dossiers: DossierBL[] = [];
+  let horsOdoo: { bl: string; commandes: string[] }[] = [];
   let panne: string | null = null;
 
   try {
     dossiers = await dossiersBL();
+    horsOdoo = await connaissementsHorsOdoo();
   } catch (e) {
     if (e instanceof OdooIndisponible) panne = `${e.raison}. Reessaie dans quelques minutes.`;
     else if (e instanceof OdooErreur) panne = e.message;
@@ -124,6 +128,43 @@ export default async function Transit() {
                           ailleurs
                         </div>
                       ) : null}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      ) : null}
+
+      {horsOdoo.length > 0 ? (
+        <div className="carte">
+          <h2>Connaissements connus de nous seuls</h2>
+          <p className="detail">
+            Declares ici, sans dossier correspondant dans Odoo. C&apos;est la
+            mesure exacte de ce que le tableur savait et qu&apos;Odoo ignorait.
+          </p>
+          <div className="defilement">
+            <table>
+              <thead>
+                <tr>
+                  <th>Connaissement</th>
+                  <th>Commandes declarees</th>
+                </tr>
+              </thead>
+              <tbody>
+                {horsOdoo.map((h) => (
+                  <tr key={h.bl}>
+                    <td className="mono">{h.bl}</td>
+                    <td>
+                      {h.commandes.map((c, i) => (
+                        <span key={c}>
+                          {i > 0 ? " · " : ""}
+                          <Link href={`/suivi/${encodeURIComponent(c)}`} className="mono">
+                            {c}
+                          </Link>
+                        </span>
+                      ))}
                     </td>
                   </tr>
                 ))}
