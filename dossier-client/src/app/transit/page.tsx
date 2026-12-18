@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { dossiersBL, type DossierBL } from "@/lib/transit";
 import { OdooIndisponible, OdooErreur } from "@/lib/odoo";
+import { FormulaireRattachement } from "./formulaire";
 
 export const dynamic = "force-dynamic";
 
@@ -68,7 +69,7 @@ export default async function Transit() {
                   <th>Statut</th>
                   <th>Depart / ETA</th>
                   <th>Vehicules</th>
-                  <th>Commandes deduites</th>
+                  <th>Commandes</th>
                 </tr>
               </thead>
               <tbody>
@@ -109,9 +110,20 @@ export default async function Transit() {
                     <td>
                       {d.commandes.length > 0 ? (
                         <span className="mono">{d.commandes.join(" · ")}</span>
+                      ) : d.declarees.length > 0 ? (
+                        <>
+                          <span className="mono">{d.declarees.join(" · ")}</span>
+                          <div className="detail">declare, pas encore affecte</div>
+                        </>
                       ) : (
                         <span className="detail">pas encore affecte</span>
                       )}
+                      {d.ecarts.length > 0 ? (
+                        <div className="detail">
+                          ecart : {d.ecarts.join(" · ")} declare ici mais livre
+                          ailleurs
+                        </div>
+                      ) : null}
                     </td>
                   </tr>
                 ))}
@@ -119,6 +131,10 @@ export default async function Transit() {
             </table>
           </div>
         </div>
+      ) : null}
+
+      {!panne ? (
+        <FormulaireRattachement bls={dossiers.map((d) => d.bl).filter(Boolean)} />
       ) : null}
     </main>
   );

@@ -12,8 +12,10 @@
  * pas representer l'etape 1.
  */
 
-const URL = (process.env.SUPABASE_URL ?? "").replace(/\/+$/, "");
-const CLE = process.env.SUPABASE_KEY ?? "";
+import { lireRest, ecrireRest, BaseIndisponible } from "./base";
+
+/** Conserve pour les pages qui testent `instanceof SuiviIndisponible`. */
+export { BaseIndisponible as SuiviIndisponible };
 
 export type Etape = {
   etape: number;
@@ -61,64 +63,6 @@ export type Contact = {
   saisiPar: string | null;
 };
 
-export class SuiviIndisponible extends Error {
-  constructor(public readonly raison: string) {
-    super(`Suivi indisponible : ${raison}`);
-    this.name = "SuiviIndisponible";
-  }
-}
-
-function verifierConfiguration(): void {
-  if (!URL || !CLE) {
-    throw new SuiviIndisponible(
-      "SUPABASE_URL et SUPABASE_KEY ne sont pas definis sur ce service."
-    );
-  }
-}
-
-const ENTETES = () => ({
-  apikey: CLE,
-  Authorization: `Bearer ${CLE}`,
-  "Content-Type": "application/json",
-});
-
-async function lireRest<T>(chemin: string): Promise<T[]> {
-  verifierConfiguration();
-  let reponse: Response;
-  try {
-    reponse = await fetch(`${URL}/rest/v1/${chemin}`, {
-      headers: ENTETES(),
-      cache: "no-store",
-      signal: AbortSignal.timeout(15_000),
-    });
-  } catch (e) {
-    throw new SuiviIndisponible(e instanceof Error ? e.message : "reseau");
-  }
-  if (!reponse.ok) {
-    throw new SuiviIndisponible(`HTTP ${reponse.status} sur ${chemin}`);
-  }
-  return (await reponse.json()) as T[];
-}
-
-async function ecrireRest(table: string, corps: unknown): Promise<void> {
-  verifierConfiguration();
-  let reponse: Response;
-  try {
-    reponse = await fetch(`${URL}/rest/v1/${table}`, {
-      method: "POST",
-      headers: { ...ENTETES(), Prefer: "return=minimal" },
-      body: JSON.stringify(corps),
-      cache: "no-store",
-      signal: AbortSignal.timeout(15_000),
-    });
-  } catch (e) {
-    throw new SuiviIndisponible(e instanceof Error ? e.message : "reseau");
-  }
-  if (!reponse.ok) {
-    const detail = await reponse.text().catch(() => "");
-    throw new SuiviIndisponible(`HTTP ${reponse.status} — ${detail.slice(0, 200)}`);
-  }
-}
 
 /** Les douze etapes du protocole, avec leurs durees indicatives. */
 export async function referentiel(): Promise<Etape[]> {
@@ -239,9 +183,9 @@ export async function enregistrerEtape(entree: {
   saisiPar?: string;
 }): Promise<void> {
   const commande = entree.commande.trim();
-  if (!commande) throw new SuiviIndisponible("numero de commande vide");
+  if (!commande) throw new BaseIndisponible("numero de commande vide");
   if (!Number.isInteger(entree.etape) || entree.etape < 1 || entree.etape > 12) {
-    throw new SuiviIndisponible("etape hors du protocole (1 a 12)");
+    throw new BaseIndisponible("etape hors du protocole (1 a 12)");
   }
   await ecrireRest("alpha_suivi_etapes", {
     commande,
@@ -271,7 +215,7 @@ export async function enregistrerContact(entree: {
   saisiPar?: string;
 }): Promise<void> {
   const commande = entree.commande.trim();
-  if (!commande) throw new SuiviIndisponible("numero de commande vide");
+  if (!commande) throw new BaseIndisponible("numero de commande vide");
   await ecrireRest("alpha_suivi_contacts", {
     commande,
     etape: entree.etape ?? null,

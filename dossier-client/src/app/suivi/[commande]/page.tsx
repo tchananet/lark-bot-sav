@@ -134,8 +134,9 @@ export default async function Commande(
             <div className="carte">
               <h2>Transit maritime</h2>
               <p className="detail">
-                Deduit d&apos;Odoo par la chaine chassis → bon de livraison →
-                connaissement. Rien n&apos;est saisi ici.
+                {transit.origine === "deduction"
+                  ? "Deduit d'Odoo par la chaine chassis → bon de livraison → connaissement : c'est un fait."
+                  : "Declare a la reservation du conteneur, pas encore confirme par l'affectation d'un chassis : c'est une intention."}
               </p>
               <div className="grille">
                 <div>

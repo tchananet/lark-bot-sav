@@ -22,6 +22,7 @@
  */
 
 import { lire, idDe, nomDe, formaterDate, type Lien } from "./odoo";
+import { lireRest, ecrireRest } from "./base";
 
 /** Les six statuts de `x_statut_transit`, dans l'ordre du parcours. */
 export type StatutTransit =
@@ -70,6 +71,33 @@ export type DossierBL = {
   commandes: string[];
   /** Les clients deduits par le meme chemin. */
   clients: string[];
+  /**
+   * Les commandes DECLAREES dans notre base, avant affectation des chassis.
+   * Une intention, pas un fait : voir `ecarts`.
+   */
+  declarees: string[];
+  /**
+   * Les commandes declarees que la deduction Odoo contredit — declarees sur ce
+   * connaissement, mais livrees depuis un autre. On les montre au lieu de les
+   * masquer : c'est le signal qu'une affectation a change en route.
+   */
+  ecarts: string[];
+  /**
+   * Par quel chemin ce dossier a ete trouve pour la commande consultee.
+   * Affiche a l'ecran : l'utilisateur doit savoir s'il lit un fait ou une
+   * intention.
+   */
+  origine: "deduction" | "declaration";
+};
+
+/** Une declaration de rattachement, telle que saisie. */
+export type Declaration = {
+  id: number;
+  bl: string;
+  commande: string;
+  note: string | null;
+  saisiPar: string | null;
+  creeLe: string;
 };
 
 type DossierOdoo = {
@@ -142,10 +170,47 @@ async function resoudreParLots(idsLot: number[]): Promise<
   return parLot;
 }
 
+type LigneDeclaration = {
+  id: number;
+  bl: string;
+  commande: string;
+  note: string | null;
+  saisi_par: string | null;
+  cree_le: string;
+};
+
+/**
+ * Les declarations, groupees par connaissement.
+ *
+ * Tolerante a la panne : si notre base ne repond pas, on rend une table vide
+ * plutot que de faire tomber la page. La deduction Odoo, elle, tient toujours
+ * debout — c'est tout l'interet de ne pas avoir mis le socle dans Supabase.
+ */
+async function declarationsParBL(bls?: string[]): Promise<Map<string, string[]>> {
+  const par = new Map<string, string[]>();
+  try {
+    const filtre = bls && bls.length > 0
+      ? `&bl=in.(${bls.map((b) => `"${b.replace(/"/g, "")}"`).join(",")})`
+      : "";
+    const lignes = await lireRest<LigneDeclaration>(
+      `alpha_transit_declaration?select=bl,commande&order=commande${filtre}&limit=1000`
+    );
+    for (const l of lignes) {
+      const liste = par.get(l.bl) ?? [];
+      if (!liste.includes(l.commande)) liste.push(l.commande);
+      par.set(l.bl, liste);
+    }
+  } catch {
+    return par;
+  }
+  return par;
+}
+
 function construire(
   d: DossierOdoo,
   nomsLot: Map<number, string>,
-  resolus: Map<number, { commande: string; client: string }>
+  resolus: Map<number, { commande: string; client: string }>,
+  declarees: string[] = []
 ): DossierBL {
   const statut = texte(d.x_statut_transit);
   const chassis = d.x_numeros_de_chassis
@@ -178,6 +243,17 @@ function construire(
     chassis,
     commandes: [...commandes],
     clients: [...clients],
+    declarees,
+    /**
+     * Un ecart n'est signale que si la deduction a effectivement parle pour ce
+     * connaissement. Quand elle se tait — conteneur en mer, chassis non
+     * affectes — une declaration seule n'est pas une contradiction.
+     */
+    ecarts:
+      commandes.size > 0
+        ? declarees.filter((c) => !commandes.has(c))
+        : [],
+    origine: "deduction",
   };
 }
 
@@ -195,11 +271,14 @@ export async function dossiersBL(): Promise<DossierBL[]> {
     "x_dossier_transit_bl", [], CHAMPS, { limit: 200, order: "id desc" }
   );
   const idsLot = [...new Set(dossiers.flatMap((d) => d.x_numeros_de_chassis))];
-  const [noms, resolus] = await Promise.all([
+  const [noms, resolus, declarations] = await Promise.all([
     nomsDesLots(idsLot),
     resoudreParLots(idsLot),
+    declarationsParBL(),
   ]);
-  return dossiers.map((d) => construire(d, noms, resolus));
+  return dossiers.map((d) =>
+    construire(d, noms, resolus, declarations.get(texte(d.x_name)) ?? [])
+  );
 }
 
 /** Un dossier precis, par son numero de connaissement. */
@@ -208,11 +287,12 @@ export async function dossierParBL(bl: string): Promise<DossierBL | null> {
     "x_dossier_transit_bl", [["x_name", "=", bl.trim()]], CHAMPS, { limit: 1 }
   );
   if (!d) return null;
-  const [noms, resolus] = await Promise.all([
+  const [noms, resolus, declarations] = await Promise.all([
     nomsDesLots(d.x_numeros_de_chassis),
     resoudreParLots(d.x_numeros_de_chassis),
+    declarationsParBL([texte(d.x_name)]),
   ]);
-  return construire(d, noms, resolus);
+  return construire(d, noms, resolus, declarations.get(texte(d.x_name)) ?? []);
 }
 
 /**
@@ -223,7 +303,7 @@ export async function dossierParBL(bl: string): Promise<DossierBL | null> {
  * Rend null tant que le vehicule n'est pas affecte — c'est la limite assumee
  * de la deduction, et ce que la declaration cote plateforme viendra combler.
  */
-export async function transitDeLaCommande(commande: string): Promise<DossierBL | null> {
+async function transitDeduit(commande: string): Promise<DossierBL | null> {
   const nom = commande.trim();
   if (!nom) return null;
 
@@ -253,11 +333,88 @@ export async function transitDeLaCommande(commande: string): Promise<DossierBL |
   if (dossiers.length === 0) return null;
 
   const d = dossiers[0];
-  const [noms, resolus] = await Promise.all([
+  const [noms, resolus, declarations] = await Promise.all([
     nomsDesLots(d.x_numeros_de_chassis),
     resoudreParLots(d.x_numeros_de_chassis),
+    declarationsParBL([texte(d.x_name)]),
   ]);
-  return construire(d, noms, resolus);
+  return construire(d, noms, resolus, declarations.get(texte(d.x_name)) ?? []);
+}
+
+/**
+ * Le transit d'une commande.
+ *
+ * On tente d'abord la deduction, parce qu'elle dit la verite physique. Si elle
+ * se tait — chassis pas encore affecte, bon de livraison pas encore cree — on
+ * se rabat sur la declaration saisie dans notre base. C'est exactement le trou
+ * qu'Odoo laisse et que cette plateforme existe pour combler.
+ */
+export async function transitDeLaCommande(commande: string): Promise<DossierBL | null> {
+  const nom = commande.trim();
+  if (!nom) return null;
+
+  const deduit = await transitDeduit(nom);
+  if (deduit) return deduit;
+
+  let declarations: Declaration[];
+  try {
+    declarations = await declarationsDeLaCommande(nom);
+  } catch {
+    return null;
+  }
+  if (declarations.length === 0) return null;
+
+  const dossier = await dossierParBL(declarations[0].bl);
+  if (!dossier) return null;
+  return { ...dossier, origine: "declaration" };
+}
+
+/** Les declarations portant sur une commande. */
+export async function declarationsDeLaCommande(
+  commande: string
+): Promise<Declaration[]> {
+  const lignes = await lireRest<LigneDeclaration>(
+    `alpha_transit_declaration?commande=eq.${encodeURIComponent(commande.trim())}` +
+    `&select=id,bl,commande,note,saisi_par,cree_le&order=cree_le.desc`
+  );
+  return lignes.map((l) => ({
+    id: l.id,
+    bl: l.bl,
+    commande: l.commande,
+    note: l.note,
+    saisiPar: l.saisi_par,
+    creeLe: l.cree_le,
+  }));
+}
+
+/**
+ * Declarer qu'une commande voyage sur un connaissement.
+ *
+ * Redeclarer la meme paire est sans effet — la contrainte d'unicite est
+ * resolue en fusion. Cela evite qu'un double clic ne devienne une erreur
+ * rouge devant un agent qui a bien fait son travail.
+ */
+export async function declarerRattachement(entree: {
+  bl: string;
+  commande: string;
+  note?: string;
+  saisiPar?: string;
+}): Promise<void> {
+  const bl = entree.bl.trim();
+  const commande = entree.commande.trim();
+  if (!bl) throw new Error("Le numero de connaissement est obligatoire.");
+  if (!commande) throw new Error("Le numero de commande est obligatoire.");
+
+  await ecrireRest(
+    "alpha_transit_declaration",
+    {
+      bl,
+      commande,
+      note: entree.note?.trim() || null,
+      saisi_par: entree.saisiPar?.trim() || null,
+    },
+    { surConflit: "bl,commande" }
+  );
 }
 
 /** Le libelle de l'etape du protocole correspondant a un statut Odoo. */

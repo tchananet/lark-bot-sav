@@ -138,6 +138,37 @@ export default async function Connaissement(
               par la chaine chassis → bon de livraison → commande.
             </p>
           </div>
+
+          <div className="carte">
+            <h2>Commandes declarees</h2>
+            {dossier.declarees.length === 0 ? (
+              <p className="vide">
+                Aucune declaration.{" "}
+                <Link href="/transit">En saisir une</Link>.
+              </p>
+            ) : (
+              <ul className="manquants">
+                {dossier.declarees.map((c) => (
+                  <li key={c}>
+                    <Link href={`/suivi/${encodeURIComponent(c)}`} className="mono">
+                      {c}
+                    </Link>
+                    {dossier.commandes.includes(c) ? (
+                      <span className="detail"> — confirme par la deduction</span>
+                    ) : dossier.commandes.length > 0 ? (
+                      <span className="detail">
+                        {" "}
+                        — contredit : ce vehicule est livre depuis un autre
+                        connaissement
+                      </span>
+                    ) : (
+                      <span className="detail"> — en attente d&apos;affectation</span>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
         </>
       )}
     </main>
