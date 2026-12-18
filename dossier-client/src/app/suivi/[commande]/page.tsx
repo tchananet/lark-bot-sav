@@ -1,0 +1,179 @@
+import Link from "next/link";
+import {
+  etatCommande, historique, contacts, SuiviIndisponible,
+  type EtatCommande, type PassageEtape, type Contact,
+} from "@/lib/suivi";
+
+export const dynamic = "force-dynamic";
+
+const jour = (iso: string): string => {
+  const d = new Date(iso);
+  return Number.isNaN(d.getTime()) ? iso : d.toLocaleDateString("fr-FR");
+};
+
+/** Le parcours d'une commande : son etat, son historique, ses contacts. */
+export default async function Commande(
+  { params }: { params: Promise<{ commande: string }> }
+) {
+  const { commande: brut } = await params;
+  const commande = decodeURIComponent(brut);
+
+  let etat: EtatCommande | null = null;
+  let passages: PassageEtape[] = [];
+  let echanges: Contact[] = [];
+  let panne: string | null = null;
+
+  try {
+    etat = await etatCommande(commande);
+    passages = await historique(commande);
+    echanges = await contacts(commande);
+  } catch (e) {
+    panne = e instanceof SuiviIndisponible ? e.raison
+      : e instanceof Error ? e.message : "Erreur inconnue";
+  }
+
+  return (
+    <main className="enveloppe">
+      <div className="bandeau">
+        <h1 className="mono">{commande}</h1>
+        {etat ? (
+          <span className="sous">
+            Etape {etat.etape} — {etat.etapeLibelle}
+          </span>
+        ) : null}
+      </div>
+
+      <p style={{ marginBottom: "1.2rem" }}>
+        <Link href="/suivi">← Tableau de suivi</Link>
+        {" · "}
+        <Link href={`/suivi/saisie?commande=${encodeURIComponent(commande)}`}>
+          Saisir →
+        </Link>
+      </p>
+
+      {panne ? (
+        <div className="panne">
+          <strong>Suivi injoignable</strong>
+          <br />
+          {panne}
+        </div>
+      ) : !etat ? (
+        <p className="vide">
+          Cette commande n&apos;est pas encore suivie.{" "}
+          <Link href={`/suivi/saisie?commande=${encodeURIComponent(commande)}`}>
+            Enregistrer sa premiere etape
+          </Link>
+          .
+        </p>
+      ) : (
+        <>
+          {etat.silenceDedouanement || etat.enRetard ? (
+            <div className="panne">
+              {etat.silenceDedouanement ? (
+                <p>
+                  <strong>A rappeler.</strong> Dedouanement depuis{" "}
+                  {etat.joursDansEtape} jours,{" "}
+                  {etat.joursDepuisContact === null
+                    ? "aucun contact consigne"
+                    : `dernier contact il y a ${etat.joursDepuisContact} jours`}
+                  . Le protocole impose un point tous les 15 jours, meme sans
+                  nouveaute.
+                </p>
+              ) : null}
+              {etat.enRetard ? (
+                <p>
+                  <strong>Etape depassee.</strong> {etat.joursDansEtape} jours
+                  pour une duree indicative de {etat.dureeIndicative} jours.
+                </p>
+              ) : null}
+            </div>
+          ) : null}
+
+          <div className="carte">
+            <h2>Etat</h2>
+            <div className="grille">
+              <div>
+                <span className="detail">Depuis</span>
+                <br />
+                <strong className="chiffre">{etat.joursDansEtape} jours</strong>
+                <div className="detail">
+                  {etat.dureeIndicative !== null
+                    ? `duree indicative ${etat.dureeIndicative} j`
+                    : "duree a confirmer"}
+                </div>
+              </div>
+              <div>
+                <span className="detail">Chassis</span>
+                <br />
+                <span className="mono">{etat.chassis || "—"}</span>
+              </div>
+              <div>
+                <span className="detail">Conteneur / BL</span>
+                <br />
+                <span className="mono">{etat.conteneur || "—"}</span>
+              </div>
+            </div>
+            {etat.note ? <p className="detail">{etat.note}</p> : null}
+          </div>
+
+          <div className="carte">
+            <h2>Parcours</h2>
+            {passages.length === 0 ? (
+              <p className="vide">Aucune etape enregistree.</p>
+            ) : (
+              <ul className="manquants">
+                {passages.map((p) => (
+                  <li key={p.id}>
+                    <strong>
+                      {p.etape}. {p.libelle}
+                    </strong>{" "}
+                    — {jour(p.dateEtape)}
+                    {p.note ? <div className="detail">{p.note}</div> : null}
+                    {p.saisiPar ? (
+                      <div className="detail">saisi par {p.saisiPar}</div>
+                    ) : null}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+
+          <div className="carte">
+            <h2>Contacts client</h2>
+            {echanges.length === 0 ? (
+              <p className="vide">
+                Aucun contact consigne. Le protocole demande de consigner
+                chaque message, sa date et l&apos;etape.
+              </p>
+            ) : (
+              <div className="defilement">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>Date</th>
+                      <th>Canal</th>
+                      <th>Etape</th>
+                      <th>Resume</th>
+                      <th>Par</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {echanges.map((c) => (
+                      <tr key={c.id}>
+                        <td className="chiffre">{jour(c.dateContact)}</td>
+                        <td>{c.canal || "—"}</td>
+                        <td>{c.etape ?? "—"}</td>
+                        <td>{c.resume || "—"}</td>
+                        <td>{c.saisiPar || "—"}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
+        </>
+      )}
+    </main>
+  );
+}

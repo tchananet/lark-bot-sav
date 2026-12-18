@@ -42,7 +42,7 @@ export default async function Liste({
       </div>
 
       <p style={{ marginBottom: "1.2rem" }}>
-        <Link href="/clients">Chercher un client →</Link>
+        <Link href="/clients">Chercher un client →</Link>{" · "}<Link href="/suivi">Suivi des commandes →</Link>
       </p>
 
       <form className="recherche" action="/" method="get">
