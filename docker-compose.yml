@@ -21,6 +21,18 @@ services:
       APP_PASSWORD: ${APP_PASSWORD}
       SESSION_SECRET: ${SESSION_SECRET}
       BOT_TOKEN: ${BOT_TOKEN}
+      # Notre base : le suivi des commandes et les rattachements BL-commande
+      # n'existent pas dans Odoo. Sans ces deux lignes, les ecrans /suivi et
+      # /transit tournent a vide — declarer les variables cote pile ne suffit
+      # pas, il faut encore les transmettre au service. Oubli du 18/12/2026,
+      # trouve en sondant le conteneur.
+      SUPABASE_URL: ${SUPABASE_URL}
+      SUPABASE_KEY: ${SUPABASE_KEY}
+      # L'index documentaire reste sur le disque tant qu'on ne bascule pas
+      # explicitement : les 65 PDF ne sont pas encore dans le bucket.
+      DOCUMENTS_SOURCE: ${DOCUMENTS_SOURCE:-disque}
+      SUPABASE_TABLE_DOCUMENTS: ${SUPABASE_TABLE_DOCUMENTS:-alpha_documents}
+      SUPABASE_BUCKET_DOCUMENTS: ${SUPABASE_BUCKET_DOCUMENTS:-alpha-documents}
       DEMO: ${DEMO:-0}
       NODE_ENV: production
     healthcheck:

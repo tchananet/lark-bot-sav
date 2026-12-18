@@ -47,6 +47,8 @@ Portainer :
 | `APP_PASSWORD` | mot de passe partage de la console |
 | `SESSION_SECRET` | longue chaine aleatoire, signe le cookie |
 | `BOT_TOKEN` | jeton que le bot presente a l'API de la console |
+| `SUPABASE_URL` `SUPABASE_KEY` | notre base : suivi des commandes et rattachements BL-commande. Sans elles, `/suivi` et `/transit` l'annoncent au lieu d'afficher du vide |
+| `DOCUMENTS_SOURCE` | `supabase` pour lire l'index documentaire en base, defaut `disque` |
 | `LARK_APP_ID` `LARK_APP_SECRET` | application Lark |
 | `OPENROUTER_API_KEY` | cle du modele de langage |
 | `OPENROUTER_MODEL` | defaut `xiaomi/mimo-v2.6-flash` |
@@ -55,6 +57,11 @@ Portainer :
 
 Le compte Odoo a besoin de la lecture, du droit d'ecriture sur `stock.picking`
 et de pouvoir executer l'action serveur de numerotation.
+
+Declarer une variable dans Portainer ne suffit pas : le service ne la recoit
+que si `docker-compose.yml` la transmet dans son bloc `environment`. Les deux
+listes doivent donc rester d'accord — c'est ce desaccord qui a fait tourner
+`/suivi` et `/transit` a vide le 18/12/2026.
 
 Cote Lark : activer le mode connexion longue, l'abonnement
 `im.message.receive_v1`, et ajouter le bot a une conversation.
