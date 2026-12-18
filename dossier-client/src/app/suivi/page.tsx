@@ -43,7 +43,7 @@ export default async function Suivi() {
         {" · "}
         <Link href="/clients">Clients</Link>
         {" · "}
-        <Link href="/suivi/saisie">Saisir une etape →</Link>
+        <Link href="/transit">Transit maritime →</Link>{" · "}<Link href="/suivi/saisie">Saisir une etape →</Link>
       </p>
 
       {panne ? (

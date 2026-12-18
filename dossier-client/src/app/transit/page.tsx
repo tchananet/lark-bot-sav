@@ -1,0 +1,125 @@
+import Link from "next/link";
+import { dossiersBL, type DossierBL } from "@/lib/transit";
+import { OdooIndisponible, OdooErreur } from "@/lib/odoo";
+
+export const dynamic = "force-dynamic";
+
+/**
+ * Le transit maritime, tel qu'Odoo le connait deja.
+ *
+ * Aucune saisie ici : tout vient de `x_dossier_transit_bl`. La colonne
+ * « Commandes » n'est pas stockee, elle est DEDUITE a chaque affichage par la
+ * chaine chassis → bon de livraison → commande. Quand elle est vide, ce n'est
+ * pas une anomalie : le conteneur navigue, les vehicules ne sont pas encore
+ * affectes.
+ */
+export default async function Transit() {
+  let dossiers: DossierBL[] = [];
+  let panne: string | null = null;
+
+  try {
+    dossiers = await dossiersBL();
+  } catch (e) {
+    if (e instanceof OdooIndisponible) panne = `${e.raison}. Reessaie dans quelques minutes.`;
+    else if (e instanceof OdooErreur) panne = e.message;
+    else panne = e instanceof Error ? e.message : "Erreur inconnue";
+  }
+
+  const rattaches = dossiers.filter((d) => d.commandes.length > 0).length;
+  const vehicules = dossiers.reduce((n, d) => n + d.chassis.length, 0);
+
+  return (
+    <main className="enveloppe">
+      <div className="bandeau">
+        <h1>Transit maritime</h1>
+        {dossiers.length > 0 ? (
+          <span className="sous">
+            {dossiers.length} connaissement{dossiers.length > 1 ? "s" : ""} ·{" "}
+            {vehicules} vehicule{vehicules > 1 ? "s" : ""} · {rattaches} rattache
+            {rattaches > 1 ? "s" : ""} a une commande
+          </span>
+        ) : null}
+      </div>
+
+      <p style={{ marginBottom: "1.2rem" }}>
+        <Link href="/suivi">← Suivi des commandes</Link>
+      </p>
+
+      {panne ? (
+        <div className="panne">
+          <strong>Odoo injoignable</strong>
+          <br />
+          {panne}
+        </div>
+      ) : null}
+
+      {!panne && dossiers.length === 0 ? (
+        <p className="vide">Aucun dossier de transit.</p>
+      ) : null}
+
+      {dossiers.length > 0 ? (
+        <div className="carte">
+          <div className="defilement">
+            <table>
+              <thead>
+                <tr>
+                  <th>Connaissement</th>
+                  <th>Transporteur</th>
+                  <th>Statut</th>
+                  <th>Depart / ETA</th>
+                  <th>Vehicules</th>
+                  <th>Commandes deduites</th>
+                </tr>
+              </thead>
+              <tbody>
+                {dossiers.map((d) => (
+                  <tr key={d.id}>
+                    <td>
+                      <Link href={`/transit/${encodeURIComponent(d.bl)}`} className="mono">
+                        {d.bl || "—"}
+                      </Link>
+                      {d.conteneur ? (
+                        <div className="detail mono">{d.conteneur}</div>
+                      ) : null}
+                    </td>
+                    <td>{d.transporteur || "—"}</td>
+                    <td>
+                      {d.statut ? (
+                        <>
+                          {d.statut}
+                          {d.etape !== null ? (
+                            <div className="detail">etape {d.etape} du protocole</div>
+                          ) : null}
+                        </>
+                      ) : (
+                        <span className="detail">non renseigne</span>
+                      )}
+                    </td>
+                    <td className="chiffre">
+                      {d.departChine || "—"}
+                      <div className="detail">
+                        {d.arriveeCameroun
+                          ? `arrive le ${d.arriveeCameroun}`
+                          : d.eta
+                            ? `prevu le ${d.eta}`
+                            : "pas de date"}
+                      </div>
+                    </td>
+                    <td className="chiffre">{d.chassis.length}</td>
+                    <td>
+                      {d.commandes.length > 0 ? (
+                        <span className="mono">{d.commandes.join(" · ")}</span>
+                      ) : (
+                        <span className="detail">pas encore affecte</span>
+                      )}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      ) : null}
+    </main>
+  );
+}

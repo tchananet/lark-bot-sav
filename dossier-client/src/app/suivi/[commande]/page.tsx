@@ -3,6 +3,7 @@ import {
   etatCommande, historique, contacts, SuiviIndisponible,
   type EtatCommande, type PassageEtape, type Contact,
 } from "@/lib/suivi";
+import { transitDeLaCommande, type DossierBL } from "@/lib/transit";
 
 export const dynamic = "force-dynamic";
 
@@ -23,6 +24,13 @@ export default async function Commande(
   let echanges: Contact[] = [];
   let panne: string | null = null;
 
+  /**
+   * Le transit vient d'Odoo, pas de notre base. On l'isole dans son propre
+   * essai : une panne du tunnel Cloudflare ne doit pas emporter le suivi, qui
+   * lui tient debout tout seul.
+   */
+  let transit: DossierBL | null = null;
+
   try {
     etat = await etatCommande(commande);
     passages = await historique(commande);
@@ -30,6 +38,12 @@ export default async function Commande(
   } catch (e) {
     panne = e instanceof SuiviIndisponible ? e.raison
       : e instanceof Error ? e.message : "Erreur inconnue";
+  }
+
+  try {
+    transit = await transitDeLaCommande(commande);
+  } catch {
+    transit = null;
   }
 
   return (
@@ -115,6 +129,58 @@ export default async function Commande(
             </div>
             {etat.note ? <p className="detail">{etat.note}</p> : null}
           </div>
+
+          {transit ? (
+            <div className="carte">
+              <h2>Transit maritime</h2>
+              <p className="detail">
+                Deduit d&apos;Odoo par la chaine chassis → bon de livraison →
+                connaissement. Rien n&apos;est saisi ici.
+              </p>
+              <div className="grille">
+                <div>
+                  <span className="detail">Connaissement</span>
+                  <br />
+                  <Link
+                    href={`/transit/${encodeURIComponent(transit.bl)}`}
+                    className="mono"
+                  >
+                    {transit.bl}
+                  </Link>
+                </div>
+                <div>
+                  <span className="detail">Transporteur</span>
+                  <br />
+                  {transit.transporteur || "—"}
+                </div>
+                <div>
+                  <span className="detail">Statut</span>
+                  <br />
+                  {transit.statut || "—"}
+                  {transit.etape !== null ? (
+                    <div className="detail">etape {transit.etape}</div>
+                  ) : null}
+                </div>
+                <div>
+                  <span className="detail">Arrivee</span>
+                  <br />
+                  <span className="chiffre">
+                    {transit.arriveeCameroun || transit.eta || "—"}
+                  </span>
+                  <div className="detail">
+                    {transit.arriveeCameroun ? "reelle" : transit.eta ? "prevue" : ""}
+                  </div>
+                </div>
+              </div>
+              {transit.etape !== null && transit.etape !== etat.etape ? (
+                <p className="pastille alerte">
+                  Odoo place ce conteneur a l&apos;etape {transit.etape}, la saisie
+                  dit {etat.etape}. Odoo fait foi : il suit le vehicule, pas la
+                  declaration.
+                </p>
+              ) : null}
+            </div>
+          ) : null}
 
           <div className="carte">
             <h2>Parcours</h2>
